@@ -14,17 +14,18 @@ app.use(bodyParser.json())
 app.get('/todos', (req, res) => {
   const page = parseInt(req.query.page) || 1
   const paginatedTodos = todos.filter((todo, index) => {
-    if (todo.id <= page * 10 && todo.id > page * 10 - 10) {
+    // if (todo.id <= page * 10 && todo.id > page * 10 - 10) {
+    if (index + 1 <= page * 10 && index + 1 > page * 10 - 10) {
       return todo
     }
   })
-  const hasMore = page < 3
+  const hasMore = page < 4
   res.send({ todos: paginatedTodos, hasMore })
 })
 
 app.post('/todos', (req, res) => {
   setTimeout(() => {
-    if (Math.random() > 0.4) {
+    if (Math.random() > 0.0) {
       todos = [
         {
           id: ++queryId,

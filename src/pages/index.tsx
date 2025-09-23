@@ -11,6 +11,12 @@ import {
 import { Todo, ITodo } from '../components/Todo'
 import { fetchTodos, postTodo } from '@/api/todos'
 
+interface IProps {
+  todos: ITodo[]
+  hasMore: boolean
+}
+
+
 export async function getServerSideProps() {
   const queryClient = new QueryClient()
 
@@ -27,15 +33,20 @@ export default function Home({ dehydratedState }) {
   const [page, setPage] = useState(1)
 
   // console.log(dehydratedState)
-  console.log(dehydratedState.queries[0].state.data)
+  // console.log('dehydratedState', dehydratedState.queries[0].state.data)
 
   const queryClient = useQueryClient()
 
   const todosQueryOptions = () =>
     queryOptions({
+      // When a key (in this case a variable) changes,
+      // a new request is made to the server, and therefore a new cache.
       queryKey: ['todos', page],
       queryFn: () => fetchTodos(page),
-      placeholderData: keepPreviousData,
+      // keepPreviousData allows you to use the previous state
+      // as a placeholder before uploading new data,
+      // thereby ensuring a seamless transition through the pages.
+      // placeholderData: keepPreviousData,
     })
 
   const { isPending, error, data, isPlaceholderData } =
@@ -44,9 +55,16 @@ export default function Home({ dehydratedState }) {
   const todosMutation = useMutation({
     mutationFn: postTodo,
     onMutate: async (newTodo) => {
-      await queryClient.cancelQueries({ queryKey: ['todos'] })
+      // we cancel all requests for the 'todos' key,
+      // because in side effects onMutate, we forcibly,
+      // without waiting for a response from the server,
+      // change the contents of todos to optimisticTodos
+      // using the previous state + recent changes.
+      // await queryClient.cancelQueries({ queryKey: ['todos'] })
 
-      const previousTodos: ITodo[] = queryClient.getQueryData(['todos'])
+      const previousTodos: IProps = queryClient.getQueryData(['todos', page])
+      console.log('previousTodos:', previousTodos)
+      console.log('newTodo:', newTodo)
 
       const optimisticTodos: ITodo[] = [
         {
@@ -54,7 +72,7 @@ export default function Home({ dehydratedState }) {
           title: newTodo,
           completed: false,
         },
-        ...previousTodos,
+        ...previousTodos.todos,
       ]
 
       queryClient.setQueryData(['todos'], optimisticTodos)
@@ -62,17 +80,19 @@ export default function Home({ dehydratedState }) {
       return { previousTodos }
     },
     onError: (err, newTodo, context) => {
+      // If the mutation failed, we use the context returned from onMutate to roll back.
       queryClient.setQueryData(['todos'], context.previousTodos)
     },
     onSuccess: async (data) => {
-      queryClient.setQueryData(['todos'], data.data.todos)
+      // queryClient.setQueryData(['todos'], data.data.todos)
+      queryClient.invalidateQueries({ queryKey: ['todos'] })
     },
   })
 
   const createTodo = (e) => {
     e.preventDefault()
-    setNewTodo('')
     todosMutation.mutate(newTodo)
+    setNewTodo('')
   }
 
   if (isPending) return <>Loading...</>
@@ -81,8 +101,8 @@ export default function Home({ dehydratedState }) {
   return (
     <div
       className="container sm mx-auto pt-32 text-4xl 
-  font-mono bg-[url('/yt-header_sz.png')] 
-  bg-[length:350px_90px] bg-no-repeat bg-top"
+        font-mono bg-[url('/yt-header_sz.png')] 
+        bg-[length:350px_90px] bg-no-repeat bg-top"
     >
       <div className="flex m-2 justify-between">
         <div className="flex">
